@@ -785,6 +785,39 @@ class DataBinderTests {
 		assertThat(ObjectUtils.containsElement(disallowedFields, "someMap[key4]")).isTrue();
 	}
 
+	@Test
+	void testBindingWithDisallowedIndexedFieldsAndMalformedPaths() {
+		IndexedTestBean tb = new IndexedTestBean();
+		Object mapValue = tb.getMap().get("key1");
+		DataBinder binder = new DataBinder(tb, "tb");
+		binder.setDisallowedFields("array[0].name", "map[key1].name", "map[key1]");
+
+		// A missing separator after an index or key must not be silently dropped,
+		// since the path would then resolve to an explicitly disallowed property.
+		MutablePropertyValues arrayPvs = new MutablePropertyValues();
+		arrayPvs.add("array[0]x.name", "hacked");
+		assertThatExceptionOfType(InvalidPropertyException.class).isThrownBy(() -> binder.bind(arrayPvs));
+
+		MutablePropertyValues nestedMapPvs = new MutablePropertyValues();
+		nestedMapPvs.add("map[key1]x.name", "hacked");
+		assertThatExceptionOfType(InvalidPropertyException.class).isThrownBy(() -> binder.bind(nestedMapPvs));
+
+		MutablePropertyValues mapPvs = new MutablePropertyValues();
+		mapPvs.add("map[key1]x", "hacked");
+		assertThatExceptionOfType(InvalidPropertyException.class).isThrownBy(() -> binder.bind(mapPvs));
+
+		// Paths with unbalanced brackets must not resolve to a disallowed property either.
+		MutablePropertyValues unbalancedPvs = new MutablePropertyValues();
+		unbalancedPvs.add("map[key1]]", "hacked");
+		unbalancedPvs.add("map[key1]].name", "hacked");
+		unbalancedPvs.add("array[0]].name", "hacked");
+		binder.bind(unbalancedPvs);
+
+		assertThat(tb.getArray()[0].getName()).isEqualTo("name0");
+		assertThat(tb.getMap().get("key1")).isSameAs(mapValue);
+		assertThat(((TestBean) mapValue).getName()).isEqualTo("name4");
+	}
+
 	/**
 	 * Tests for required field, both null, non-existing and empty strings.
 	 */
